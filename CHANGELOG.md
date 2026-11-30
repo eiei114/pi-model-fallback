@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- Preserve the observed HTTP failure status when model error text describes a transport failure such as `Request timed out.` or `ECONNRESET`, so a known `429` keeps its configured rule; without an observed failure the message still infers `503`.
 - Preserve the observed HTTP failure status for empty provider responses instead of replacing it with 502.
 - Ignore provider cooldown headers that cannot produce a valid expiry so fallback can use another header or the local cooldown.
 - Ignore elapsed rate-limit reset timestamps in epoch seconds or milliseconds so a later valid header or the local cooldown can take effect.

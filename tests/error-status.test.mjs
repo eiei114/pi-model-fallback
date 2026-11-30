@@ -200,6 +200,29 @@ test("parseStatusFromErrorMessage recognizes idle timeout transport errors narro
   assert.equal(parseStatusFromErrorMessage("Request timed out. HTTP 429: rate limit"), 429);
 });
 
+test("parseStatusFromErrorMessage keeps an observed HTTP failure for a transport message", () => {
+  // The response hook can capture a real HTTP failure while the SDK relays
+  // transport wording (a retry wrapper, a reset after the headers arrived).
+  // Inferring 503 there replaced the known status and picked the wrong rule.
+  assert.equal(parseStatusFromErrorMessage("Request timed out.", 429), 429);
+  assert.equal(parseStatusFromErrorMessage("Error: Request timed out.", 429), 429);
+  assert.equal(parseStatusFromErrorMessage("connect ECONNRESET", 429), 429);
+  assert.equal(parseStatusFromErrorMessage("fetch failed", 429), 429);
+  assert.equal(parseStatusFromErrorMessage("Connection error.", 500), 500);
+  assert.equal(parseStatusFromErrorMessage("terminated", 429), 429);
+  // Without a recorded HTTP failure the transport branch still infers 503.
+  assert.equal(parseStatusFromErrorMessage("Request timed out."), 503);
+  assert.equal(parseStatusFromErrorMessage("connect ECONNRESET"), 503);
+  assert.equal(parseStatusFromErrorMessage("Request timed out.", undefined), 503);
+  // A status written explicitly in the message still wins.
+  assert.equal(parseStatusFromErrorMessage("Request timed out. HTTP 429: rate limit", 503), 429);
+  assert.equal(parseStatusFromErrorMessage("503: connect ECONNRESET", 429), 503);
+  // Cancellation-shaped messages stay outside transport inference.
+  assert.equal(parseStatusFromErrorMessage("Request was aborted", 429), undefined);
+  assert.equal(parseStatusFromErrorMessage("Operation aborted", 429), undefined);
+  assert.equal(parseStatusFromErrorMessage("process terminated by user", 429), undefined);
+});
+
 test("parseReasonFromErrorMessage extracts quoted provider error codes", () => {
   assert.equal(
     parseReasonFromErrorMessage(
