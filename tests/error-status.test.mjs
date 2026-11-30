@@ -114,6 +114,13 @@ test("parseStatusFromErrorMessage synthesizes 502 for empty-provider responses",
   assert.equal(parseStatusFromErrorMessage("429 tokens remaining in context window"), undefined);
 });
 
+test("parseStatusFromErrorMessage keeps an observed HTTP failure for an empty response", () => {
+  const message = "Mistral response has no body";
+  assert.equal(parseStatusFromErrorMessage(message, 429), 429);
+  assert.equal(parseStatusFromErrorMessage(message), 502);
+  assert.equal(parseStatusFromErrorMessage(`503: ${message}`, 429), 503);
+});
+
 test("parseStatusFromErrorMessage synthesizes 502 for router-relayed stream death", () => {
   // CLIProxyAPI (openai-responses) reports the identical failure with the router's
   // wording. pi's own retry patterns cover "ended without" and "stream ended before

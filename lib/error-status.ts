@@ -17,9 +17,9 @@ export function parseReasonFromErrorMessage(message: string): string | undefined
   return undefined;
 }
 
-// Failure modes where the transport reports HTTP success but the provider
-// yields nothing usable — no numeric status is present in any of them, so the
-// status parser must synthesize one for the fallback rules to fire:
+// Failure messages for responses that yield nothing usable. If neither the
+// message nor the response hook supplies a status, synthesize one so the
+// fallback rules can fire even after an HTTP success:
 // - "Provider returned an empty response" (OpenRouter stealth/pool models)
 // - "Stream ended without finish_reason" (chunk stream truncated mid-flight)
 // - "<provider> response has no body" (Anthropic/Mistral/generic, 200 empty body)
@@ -120,11 +120,9 @@ export function parseStatusFromErrorMessage(message: string, observedStatus?: nu
 
   for (const pattern of EMPTY_PROVIDER_RESPONSE_PATTERNS) {
     if (pattern.test(message)) {
-      // Synthesize 502 so status-based fallback rules fire instead of the
-      // agent silently retrying the same model. 502 is deliberately chosen
-      // over a novel code: it lands in the 5xx status lists users already
-      // configure and inherits the standard 10-minute cooldown.
-      return 502;
+      // Keep the HTTP failure captured by the response hook. Without one,
+      // use 502 so existing 5xx fallback rules can still fire.
+      return observedStatus ?? 502;
     }
   }
 
