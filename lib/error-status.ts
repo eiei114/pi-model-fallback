@@ -126,9 +126,15 @@ export function parseStatusFromErrorMessage(message: string, observedStatus?: nu
     }
   }
 
-  // Connection failures have no HTTP response; use the existing unavailable-service rules.
+  // Connection failures usually surface without an HTTP response, so fall back to
+  // the existing unavailable-service rules. The SDK can still describe a transport
+  // interruption after the provider actually answered, for example a retried
+  // "Request timed out." wrapper around a real 429; the failure captured by the
+  // response hook is authoritative there, exactly as in the branches above. An
+  // explicit status written in the message already won above, and cancellation
+  // wording never reaches this branch.
   if (/^\s*(?:error:\s*)?(?:connection error|request timed out|fetch failed|terminated)[.!]?\s*$/i.test(message) ||
       /^\s*(?:error:\s*)?request timed out\.\s+\S/i.test(message) ||
-      /\b(?:ECONNRESET|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|ETIMEDOUT)\b/.test(message)) return 503;
+      /\b(?:ECONNRESET|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|ETIMEDOUT)\b/.test(message)) return observedStatus ?? 503;
   return undefined;
 }
