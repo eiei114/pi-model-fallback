@@ -8,6 +8,7 @@
 [![npm downloads](https://img.shields.io/npm/dm/pi-model-fallback.svg)](https://www.npmjs.com/package/pi-model-fallback)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Pi package](https://img.shields.io/badge/pi-package-purple.svg)](https://pi.dev/packages)
+[![Trusted Publishing](https://img.shields.io/badge/npm-Trusted%20Publishing-blue.svg)](CONTRIBUTING.md#release)
 <a href="https://buymeacoffee.com/ekawano114m"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me A Coffee" width="217" height="60"></a>
 
 > Pi extension that switches to a fallback model after provider failures such as 429 rate limits.
@@ -26,7 +27,7 @@ When a failure matches, the extension also stores persistent fallback state so f
 
 ## Install
 
-Requires Pi 1.1 or later for the continuation boundary API.
+Verified with Pi 1.5.0, the SDK wave this repository tests against; the package's `peerDependencies` still allow Pi 1.1 or later. [`docs/pi-sdk-compatibility.md`](docs/pi-sdk-compatibility.md) is the authoritative compatibility record.
 
 Install from npm:
 
@@ -51,6 +52,29 @@ Try it without permanently installing:
 ```bash
 pi -e npm:pi-model-fallback
 ```
+
+## Quick start
+
+Open a session with the package loaded and confirm it is wired up:
+
+```text
+/model-fallback:status
+```
+
+The report shows whether fallback and auto retry are enabled, how many rules are loaded, config warnings, persistent entries with their expiry, the active fallback and remembered original model, and the config and state paths.
+
+The shipped default config already carries one rule, `zai-to-deepseek-flash`, so the first `zai` request that fails with `429`, `500`, `502`, `503`, or `504` moves the session to `deepseek/deepseek-v4-flash` and continues the conversation there. To watch your own pair fire instead, ask Pi to save a config with one rule for it through the `model_fallback_config` tool, then run `/model-fallback:status` again to confirm the rule is loaded.
+
+## Package contents
+
+| Path | Purpose |
+|---|---|
+| `extensions/` | Pi extension entrypoint (`index.ts`): provider hooks, the three commands, and the `model_fallback_config` tool |
+| `lib/` | Config defaults and validation, cooldown and transient windows, locked state storage, provider error status parsing |
+| `docs/` | [`usage.md`](docs/usage.md), [`pi-sdk-compatibility.md`](docs/pi-sdk-compatibility.md), and the recorded Pi SDK smoke report |
+| `README.md` | This file |
+| `LICENSE` | MIT license |
+| `CHANGELOG.md` | Released versions and their changes |
 
 ## Commands
 
@@ -158,12 +182,21 @@ Run locally in Pi:
 pi -e .
 ```
 
+## Release
+
+Releases are owner-run and publish through npm Trusted Publishing, so no `NPM_TOKEN` is stored in GitHub Secrets. Merging a version bump to `main` runs CI only; the owner then dispatches the **Auto Release** workflow on `main` with `release_authorized` checked, which creates the `v<version>` tag and GitHub release and dispatches the publish workflow that uploads that version to npm. [`CHANGELOG.md`](CHANGELOG.md) lists every released version, and [`CONTRIBUTING.md`](CONTRIBUTING.md#release) carries the exact bump, changelog, and push steps.
+
+## Security
+
+Pi packages execute code with your local permissions, so review an extension before installing it. This one reads its own `model-fallback/config.json` and `model-fallback/state.json`, plus the project `.pi/settings.json` to decide whether it is installed project-locally, and writes only those two files. It runs no external commands and makes no network calls of its own: model traffic goes through Pi. `state.json` is published by atomic replacement, so readers never see a partially written document. Report vulnerabilities through [`SECURITY.md`](SECURITY.md).
+
 ## Links
 
 - npm: https://www.npmjs.com/package/pi-model-fallback
 - GitHub: https://github.com/eiei114/pi-model-fallback
 - Issues: https://github.com/eiei114/pi-model-fallback/issues
 - Usage notes: [`docs/usage.md`](docs/usage.md)
+- Pi SDK compatibility: [`docs/pi-sdk-compatibility.md`](docs/pi-sdk-compatibility.md)
 
 ## License
 
