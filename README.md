@@ -27,7 +27,7 @@ When a failure matches, the extension also stores persistent fallback state so f
 
 ## Install
 
-Requires Pi 1.5 or later, the SDK wave this repository verifies against; [`docs/pi-sdk-compatibility.md`](docs/pi-sdk-compatibility.md) is the authoritative compatibility record.
+Verified with Pi 1.5.0, the SDK wave this repository tests against; the package's `peerDependencies` still allow Pi 1.1 or later. [`docs/pi-sdk-compatibility.md`](docs/pi-sdk-compatibility.md) is the authoritative compatibility record.
 
 Install from npm:
 
@@ -188,7 +188,7 @@ Releases are owner-run and publish through npm Trusted Publishing, so no `NPM_TO
 
 ## Security
 
-Pi packages execute code with your local permissions, so review an extension before installing it. This one reads and writes only its own `model-fallback/config.json` and `model-fallback/state.json` (through a temporary file it renames into place), runs no external commands, and makes no network calls of its own: model traffic goes through Pi. Report vulnerabilities through [`SECURITY.md`](SECURITY.md).
+Pi packages execute code with your local permissions, so review an extension before installing it. This one reads its own `model-fallback/config.json` and `model-fallback/state.json`, plus the project `.pi/settings.json` to decide whether it is installed project-locally, and writes only those two files. It runs no external commands and makes no network calls of its own: model traffic goes through Pi. `state.json` is published by atomic replacement, so readers never see a partially written document. Report vulnerabilities through [`SECURITY.md`](SECURITY.md).
 
 ## Links
 

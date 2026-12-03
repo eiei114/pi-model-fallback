@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## [0.6.3] - 2026-12-04
+
+### Changed
+
+- Refresh `README.md`: add the missing Trusted Publishing badge, add `Quick start`, `Package contents`, `Release` and `Security` sections, state the verified Pi 1.5.0 SDK wave alongside the unchanged Pi 1.1 peer floor, and link the Pi SDK compatibility record. No behaviour, dependency or release-workflow change.
 
 ### Fixed
 
