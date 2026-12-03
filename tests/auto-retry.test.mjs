@@ -414,3 +414,124 @@ test("model-fallback:clear rejects a key without a provider", async () => {
   const { entries } = JSON.parse(await readFile(h.statePath, "utf8"));
   assert.equal(entries.length, 1);
 });
+
+async function statusReport(h) {
+  const status = h.commands.get("model-fallback:status");
+  assert.equal(typeof status?.handler, "function");
+  await status.handler("", h.ctx);
+  const notification = h.calls.notifications.at(-1);
+  assert.equal(notification.level, "info");
+  return notification.message;
+}
+
+function statusPaths(h) {
+  const root = join(h.ctx.cwd, ".pi", "model-fallback");
+  return { config: join(root, "config.json"), state: join(root, "state.json") };
+}
+
+test("model-fallback:status renders every line of the empty enabled report", async () => {
+  const h = await createHarness();
+  const paths = statusPaths(h);
+  assert.equal(await statusReport(h), [
+    "Model fallback: enabled",
+    "Auto retry: enabled",
+    `Config: ${paths.config}`,
+    `State: ${paths.state}`,
+    "Rules: 1",
+    "Config warnings: none",
+    "Persistent entries: 0",
+    "Active fallback: none",
+    "Original model: none",
+    "Reason: none",
+  ].join("\n"));
+});
+
+test("model-fallback:status renders disabled flags in the empty report", async () => {
+  const h = await createHarness({ enabled: false, autoRetry: false });
+  const paths = statusPaths(h);
+  assert.equal(await statusReport(h), [
+    "Model fallback: disabled",
+    "Auto retry: disabled",
+    `Config: ${paths.config}`,
+    `State: ${paths.state}`,
+    "Rules: 1",
+    "Config warnings: none",
+    "Persistent entries: 0",
+    "Active fallback: none",
+    "Original model: none",
+    "Reason: none",
+  ].join("\n"));
+});
+
+test("model-fallback:status lists transient and quota entries in state-file order", async () => {
+  const busy = { provider: "fixture", model: "busy" };
+  const spare = { provider: "fixture", model: "spare" };
+  const quota = { provider: "fixture", model: "quota" };
+  const now = Date.now();
+  const untilTransient = new Date(now + 9 * 60 * 1000).toISOString();
+  const untilQuota = new Date(now + 72 * 60 * 60 * 1000).toISOString();
+  const h = await createHarness({
+    stateFileContents: JSON.stringify({
+      version: 1,
+      entries: [
+        { source: busy, fallback: spare, status: 529, until: untilTransient, createdAt: new Date(now).toISOString(), transient: true, probe: true },
+        { source: quota, fallback: FALLBACK, status: 429, until: untilQuota, createdAt: new Date(now).toISOString() },
+      ],
+    }),
+  });
+  const paths = statusPaths(h);
+  assert.equal(await statusReport(h), [
+    "Model fallback: enabled",
+    "Auto retry: enabled",
+    `Config: ${paths.config}`,
+    `State: ${paths.state}`,
+    "Rules: 1",
+    "Config warnings: none",
+    "Persistent entries: 2",
+    `- fixture/busy -> fixture/spare until ${untilTransient} (529 transient, 9m left)`,
+    `- fixture/quota -> fixture/fallback until ${untilQuota} (429, 3d left)`,
+    "Active fallback: none",
+    "Original model: none",
+    "Reason: none",
+  ].join("\n"));
+});
+
+test("model-fallback:status renders a single duplicate-rule warning", async () => {
+  const h = await createHarness({ rules: [rule(SOURCE, FALLBACK), rule(SOURCE, FALLBACK)] });
+  const paths = statusPaths(h);
+  assert.equal(await statusReport(h), [
+    "Model fallback: enabled",
+    "Auto retry: enabled",
+    `Config: ${paths.config}`,
+    `State: ${paths.state}`,
+    "Rules: 2",
+    "Config warnings: 1 warning: rules[1] is shadowed by rules[0] because both rules match the same providers/models and statuses; the earlier rule wins first.",
+    "Persistent entries: 0",
+    "Active fallback: none",
+    "Original model: none",
+    "Reason: none",
+  ].join("\n"));
+});
+
+test("model-fallback:status joins multiple shadow warnings with semicolons", async () => {
+  const h = await createHarness({
+    rules: [
+      { matchProviders: ["fixture"], statuses: [429, 529], fallback: FALLBACK },
+      rule(SOURCE, FALLBACK),
+      rule(NEXT, FALLBACK),
+    ],
+  });
+  const paths = statusPaths(h);
+  assert.equal(await statusReport(h), [
+    "Model fallback: enabled",
+    "Auto retry: enabled",
+    `Config: ${paths.config}`,
+    `State: ${paths.state}`,
+    "Rules: 3",
+    "Config warnings: 2 warnings: rules[1] has model match fixture/source shadowed by rules[0] for statuses 429, 529; the earlier provider-wide rule wins first.; rules[2] has model match fixture/third shadowed by rules[0] for statuses 429, 529; the earlier provider-wide rule wins first.",
+    "Persistent entries: 0",
+    "Active fallback: none",
+    "Original model: none",
+    "Reason: none",
+  ].join("\n"));
+});
