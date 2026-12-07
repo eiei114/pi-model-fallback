@@ -4,7 +4,7 @@
 
 ### Fixed
 
-- Ignore quoted numeric error codes such as `"code":"400"` when parsing fallback reasons, matching the documented rule that numeric codes are statuses, not reasons. A `reasons`-scoped rule can no longer be satisfied by a quoted number; digit-leading machine codes such as `2fa_required` still parse as reasons.
+- Ignore quoted numeric error codes such as `"code":"400"` when parsing fallback reasons, matching the documented rule that numeric codes are statuses, not reasons. A `reasons`-scoped rule can no longer be satisfied by a quoted number; digit-leading machine codes such as `2fa_required` still parse as reasons, and a real code relayed beside a numeric one is still used.
 
 ## [0.6.3] - 2026-12-04
 

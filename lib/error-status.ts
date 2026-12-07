@@ -11,9 +11,12 @@ export function parseReasonFromErrorMessage(message: string): string | undefined
   // Numeric code values are ignored whether unquoted ("code":400) or quoted
   // ("code":"400"); parseStatusFromErrorMessage handles the status. A code is
   // numeric only when every character is a digit (optionally signed), so
-  // digit-leading names such as "2fa_required" remain real reasons.
-  const quoted = message.match(/"(?:[a-z0-9_]+_)?code"\s*:\s*"([a-z0-9_.:-]+)"/i);
-  if (quoted && !/^\s*[+-]?\d+\s*$/.test(quoted[1])) return quoted[1];
+  // digit-leading names such as "2fa_required" remain real reasons. A message can
+  // relay both shapes at once ("code":"400","provider_error_code":"insufficient_quota"),
+  // so scan past numeric codes and return the first real one.
+  for (const quoted of message.matchAll(/"(?:[a-z0-9_]+_)?code"\s*:\s*"([a-z0-9_.:-]+)"/gi)) {
+    if (!/^[+-]?\d+$/.test(quoted[1])) return quoted[1];
+  }
   for (const [pattern, reason] of REASON_TEXT_PATTERNS) {
     if (pattern.test(message)) return reason;
   }

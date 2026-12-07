@@ -231,6 +231,10 @@ test("parseReasonFromErrorMessage extracts quoted provider error codes", () => {
     "context_length_exceeded",
   );
   assert.equal(parseReasonFromErrorMessage('{"error":{"code":"insufficient_quota"}}'), "insufficient_quota");
+  assert.equal(
+    parseReasonFromErrorMessage('{"code":"429","provider_error_code":"context_length_exceeded"}'),
+    "context_length_exceeded",
+  );
 });
 
 test("parseReasonFromErrorMessage falls back to prose patterns", () => {
@@ -251,6 +255,11 @@ test("parseReasonFromErrorMessage ignores numeric status codes", () => {
   // Digit-leading names that contain non-digits are real machine codes.
   assert.equal(parseReasonFromErrorMessage('{"code":"2fa_required"}'), "2fa_required");
   assert.equal(parseReasonFromErrorMessage('{"code":"500_error"}'), "500_error");
+  // A numeric status relayed beside a real code must not hide that code.
+  assert.equal(
+    parseReasonFromErrorMessage('{"code":"400","provider_error_code":"insufficient_quota"}'),
+    "insufficient_quota",
+  );
 });
 
 test("parseStatusFromErrorMessage extracts a bare leading status followed by provider prose", () => {
