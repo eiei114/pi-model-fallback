@@ -8,9 +8,15 @@ const REASON_TEXT_PATTERNS: Array<[RegExp, string]> = [
 export function parseReasonFromErrorMessage(message: string): string | undefined {
   // Quoted machine-readable codes relayed by routers, for example
   // "code":"context_length_exceeded" or "provider_error_code":"context_length_exceeded".
-  // Numeric "code":400 values are ignored; parseStatusFromErrorMessage handles the status.
-  const quoted = message.match(/"(?:[a-z0-9_]+_)?code"\s*:\s*"([a-z0-9_.:-]+)"/i);
-  if (quoted) return quoted[1];
+  // Numeric code values are ignored whether unquoted ("code":400) or quoted
+  // ("code":"400"); parseStatusFromErrorMessage handles the status. A code is
+  // numeric only when every character is a digit (optionally signed), so
+  // digit-leading names such as "2fa_required" remain real reasons. A message can
+  // relay both shapes at once ("code":"400","provider_error_code":"insufficient_quota"),
+  // so scan past numeric codes and return the first real one.
+  for (const quoted of message.matchAll(/"(?:[a-z0-9_]+_)?code"\s*:\s*"([a-z0-9_.:-]+)"/gi)) {
+    if (!/^[+-]?\d+$/.test(quoted[1])) return quoted[1];
+  }
   for (const [pattern, reason] of REASON_TEXT_PATTERNS) {
     if (pattern.test(message)) return reason;
   }
