@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.6.4] - 2026-12-07
+
+### Fixed
+
+- Ignore quoted numeric error codes such as `"code":"400"` when parsing fallback reasons, matching the documented rule that numeric codes are statuses, not reasons. A `reasons`-scoped rule can no longer be satisfied by a quoted number; digit-leading machine codes such as `2fa_required` still parse as reasons.
+
 ## [0.6.3] - 2026-12-04
 
 ### Changed

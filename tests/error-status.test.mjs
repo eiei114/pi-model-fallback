@@ -243,6 +243,14 @@ test("parseReasonFromErrorMessage falls back to prose patterns", () => {
 
 test("parseReasonFromErrorMessage ignores numeric status codes", () => {
   assert.equal(parseReasonFromErrorMessage('{"message":"Provider returned error","code":400}'), undefined);
+  // Quoted numbers are statuses too, not reasons a `reasons` rule could list.
+  assert.equal(parseReasonFromErrorMessage('{"code":"400"}'), undefined);
+  assert.equal(parseReasonFromErrorMessage('{"code":"429"}'), undefined);
+  assert.equal(parseReasonFromErrorMessage('{"code":"-400"}'), undefined);
+  assert.equal(parseReasonFromErrorMessage('{"provider_error_code":"429"}'), undefined);
+  // Digit-leading names that contain non-digits are real machine codes.
+  assert.equal(parseReasonFromErrorMessage('{"code":"2fa_required"}'), "2fa_required");
+  assert.equal(parseReasonFromErrorMessage('{"code":"500_error"}'), "500_error");
 });
 
 test("parseStatusFromErrorMessage extracts a bare leading status followed by provider prose", () => {
