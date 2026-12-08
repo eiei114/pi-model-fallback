@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.6.5] - 2026-12-08
+
+### Added
+
+- Warn when `recoveryProbeMs` is not below `transientCooldownMs` (comparing the effective values with their defaults): expired transient entries are pruned on read, so such a probe could never fire and the source model would only be retried once the entry aged out. The warning names both fields, appears in `model_fallback_config` `validate`/`save`/`read`/`status` and `/model-fallback:status`, and is skipped when `recoveryProbeMs` is `0` (probing disabled by choice). Warning-only: the config stays valid and saveable, matching the shadowed-rule policy.
+
 ## [0.6.4] - 2026-12-07
 
 ### Fixed

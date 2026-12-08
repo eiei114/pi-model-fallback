@@ -535,3 +535,44 @@ test("model-fallback:status joins multiple shadow warnings with semicolons", asy
     "Reason: none",
   ].join("\n"));
 });
+
+const UNREACHABLE_PROBE_WARNING = "recoveryProbeMs (600000ms) is not below transientCooldownMs (60000ms), so the recovery probe can never fire before the transient entry expires; lower recoveryProbeMs, raise transientCooldownMs, or set recoveryProbeMs to 0 to disable probing.";
+
+test("model-fallback:status renders the unreachable recovery probe warning", async () => {
+  const h = await createHarness({ configExtra: { transientCooldownMs: 60000, recoveryProbeMs: 600000 } });
+  const paths = statusPaths(h);
+  assert.equal(await statusReport(h), [
+    "Model fallback: enabled",
+    "Auto retry: enabled",
+    `Config: ${paths.config}`,
+    `State: ${paths.state}`,
+    "Rules: 1",
+    `Config warnings: 1 warning: ${UNREACHABLE_PROBE_WARNING}`,
+    "Persistent entries: 0",
+    "Active fallback: none",
+    "Original model: none",
+    "Reason: none",
+  ].join("\n"));
+});
+
+test("model-fallback:status stays warning-free for disabled probing and the default probe/cooldown pair", async () => {
+  for (const configExtra of [{ transientCooldownMs: 60000, recoveryProbeMs: 0 }, { transientCooldownMs: 600000, recoveryProbeMs: 300000 }]) {
+    const h = await createHarness({ configExtra });
+    assert.ok((await statusReport(h)).includes("\nConfig warnings: none\n"), JSON.stringify(configExtra));
+  }
+});
+
+test("model_fallback_config validate and save keep an unreachable-probe config warning-only", async () => {
+  const h = await createHarness();
+  const tool = h.tools.get("model_fallback_config");
+  const configJson = JSON.stringify({ version: 1, enabled: true, transientCooldownMs: 60000, recoveryProbeMs: 600000, rules: [rule(SOURCE, FALLBACK)] });
+  const validated = await tool.execute("validate-1", { action: "validate", configJson }, undefined, undefined, h.ctx);
+  assert.equal(validated.content[0].text, `Config is valid. 1 warning: ${UNREACHABLE_PROBE_WARNING}`);
+  assert.equal(validated.details.warningCount, 1);
+  assert.equal(validated.details.warnings[0].code, "recovery_probe_unreachable");
+  const saved = await tool.execute("save-1", { action: "save", configJson }, undefined, undefined, h.ctx);
+  assert.equal(saved.content[0].text, `Config saved. 1 warning: ${UNREACHABLE_PROBE_WARNING}`);
+  const onDisk = JSON.parse(await readFile(saved.details.configPath, "utf8"));
+  assert.equal(onDisk.recoveryProbeMs, 600000);
+  assert.equal(onDisk.transientCooldownMs, 60000);
+});
