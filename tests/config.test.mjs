@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-const { analyzeRuleWarnings, defaultConfig, findFallback, validateConfigShape } = await import("../lib/config.ts");
+const { analyzeConfigWarnings, analyzeRuleWarnings, defaultConfig, findFallback, validateConfigShape } = await import("../lib/config.ts");
 
 const fallback = { provider: "deepseek", model: "deepseek-v4-flash" };
 
@@ -46,6 +46,43 @@ test("config validation rejects invalid recoveryProbeMs values with a field-spec
       `recoveryProbeMs=${JSON.stringify(recoveryProbeMs)}`,
     );
   }
+});
+
+test("config warnings flag a recovery probe that can never fire before the transient cooldown expires", () => {
+  const input = { version: 1, enabled: true, transientCooldownMs: 60000, recoveryProbeMs: 600000, rules: [{ matchProviders: ["zai"], fallback }] };
+  const config = validateConfigShape(input);
+  assert.deepEqual(analyzeRuleWarnings(config), [], "a global setting must not produce a rule warning");
+
+  const warnings = analyzeConfigWarnings(config);
+  assert.equal(warnings.length, 1);
+  assert.equal(warnings[0].severity, "warning");
+  assert.equal(warnings[0].code, "recovery_probe_unreachable");
+  assert.equal(warnings[0].recoveryProbeMs, 600000);
+  assert.equal(warnings[0].transientCooldownMs, 60000);
+  assert.match(warnings[0].message, /recoveryProbeMs/);
+  assert.match(warnings[0].message, /transientCooldownMs/);
+  assert.match(warnings[0].message, /can never fire before the transient entry expires/);
+});
+
+test("config warnings compare effective values and treat equality as unreachable", () => {
+  const input = { version: 1, enabled: true, rules: [{ matchProviders: ["zai"], fallback }] };
+  // recoveryProbeMs alone: transientCooldownMs falls back to the 10-minute default.
+  const probeOnly = analyzeConfigWarnings(validateConfigShape({ ...input, recoveryProbeMs: 600000 }));
+  assert.equal(probeOnly.length, 1);
+  assert.equal(probeOnly[0].transientCooldownMs, 600000);
+  // transientCooldownMs alone: recoveryProbeMs falls back to the 5-minute default.
+  const cooldownOnly = analyzeConfigWarnings(validateConfigShape({ ...input, transientCooldownMs: 60000 }));
+  assert.equal(cooldownOnly.length, 1);
+  assert.equal(cooldownOnly[0].recoveryProbeMs, 300000);
+  // Equality is unreachable too: the entry expires exactly when the probe would fire.
+  assert.equal(analyzeConfigWarnings(validateConfigShape({ ...input, transientCooldownMs: 300000, recoveryProbeMs: 300000 })).length, 1);
+});
+
+test("config warnings stay silent for disabled probing and the default probe/cooldown pair", () => {
+  const input = { version: 1, enabled: true, rules: [{ matchProviders: ["zai"], fallback }] };
+  assert.deepEqual(analyzeConfigWarnings(validateConfigShape(input)), []);
+  assert.deepEqual(analyzeConfigWarnings(validateConfigShape({ ...input, transientCooldownMs: 600000, recoveryProbeMs: 300000 })), []);
+  assert.deepEqual(analyzeConfigWarnings(validateConfigShape({ ...input, transientCooldownMs: 60000, recoveryProbeMs: 0 })), []);
 });
 
 test("config validation requires matchProviders or matchModels", () => {

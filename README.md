@@ -129,7 +129,7 @@ Top-level fields:
 - `transientCooldownMs`: persistent cooldown for a `429`/`529` that carries no quota wording, such as `该模型当前访问量过大` or `temporarily overloaded` (defaults to 10 minutes). See [Cooldowns](#cooldowns).
 - `recoveryProbeMs`: how long a transient entry may preselect the fallback before the source model is retried instead (defaults to 5 minutes; `0` disables retrying). A successful turn from the probed model clears the entry.
 
-Rules use first-match order: the first rule whose provider/model and status match wins. Put specific `matchModels` rules before broad `matchProviders` rules when they should take priority. `model_fallback_config validate`, `save`, `read`, and `status` report warning-only diagnostics when a later rule or model entry is completely shadowed by an earlier rule; `/model-fallback:status` also includes a concise warning summary for the current config. Warning-bearing config remains valid and can still be saved.
+Rules use first-match order: the first rule whose provider/model and status match wins. Put specific `matchModels` rules before broad `matchProviders` rules when they should take priority. `model_fallback_config validate`, `save`, `read`, and `status` report warning-only diagnostics when a later rule or model entry is completely shadowed by an earlier rule, or when `recoveryProbeMs` is not below `transientCooldownMs` (the recovery probe could then never fire before the transient entry expires); `/model-fallback:status` also includes a concise warning summary for the current config. Warning-bearing config remains valid and can still be saved.
 
 ### Cooldowns
 

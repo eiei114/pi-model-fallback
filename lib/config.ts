@@ -1,4 +1,5 @@
 import type { Model } from "@earendil-works/pi-ai";
+import { DEFAULT_RECOVERY_PROBE_MS, DEFAULT_TRANSIENT_COOLDOWN_MS } from "./cooldown.ts";
 import { isRecord, readModelRef, readNonEmptyString } from "./internal.ts";
 
 export const CONFIG_VERSION = 1;
@@ -61,6 +62,16 @@ export interface RuleWarning {
   statuses: number[];
   matchProviders?: string[];
   matchModels?: ModelRef[];
+}
+
+export type ConfigWarningCode = "recovery_probe_unreachable";
+
+export interface ConfigWarning {
+  severity: "warning";
+  code: ConfigWarningCode;
+  message: string;
+  recoveryProbeMs: number;
+  transientCooldownMs: number;
 }
 
 interface NormalizedRuleForWarnings {
@@ -162,6 +173,23 @@ export function analyzeRuleWarnings(config: ModelFallbackConfig): RuleWarning[] 
   }
 
   return warnings;
+}
+
+// Global-settings counterpart to analyzeRuleWarnings: the probe must be able to
+// fire before the transient entry expires, otherwise it is unreachable (see
+// DEFAULT_RECOVERY_PROBE_MS in lib/cooldown.ts). Warning-only, like rule warnings.
+export function analyzeConfigWarnings(config: ModelFallbackConfig): ConfigWarning[] {
+  const recoveryProbeMs = config.recoveryProbeMs ?? DEFAULT_RECOVERY_PROBE_MS;
+  if (recoveryProbeMs === 0) return [];
+  const transientCooldownMs = config.transientCooldownMs ?? DEFAULT_TRANSIENT_COOLDOWN_MS;
+  if (recoveryProbeMs < transientCooldownMs) return [];
+  return [{
+    severity: "warning",
+    code: "recovery_probe_unreachable",
+    message: `recoveryProbeMs (${recoveryProbeMs}ms) is not below transientCooldownMs (${transientCooldownMs}ms), so the recovery probe can never fire before the transient entry expires; lower recoveryProbeMs, raise transientCooldownMs, or set recoveryProbeMs to 0 to disable probing.`,
+    recoveryProbeMs,
+    transientCooldownMs,
+  }];
 }
 
 export function modelRefKey(ref: ModelRef): string {
