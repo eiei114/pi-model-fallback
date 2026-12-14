@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## [0.6.6] - 2026-12-15
+
 ### Changed
 
 - Move the Pi SDK development and test pins from the 1.5.0 wave to 1.10.0. The four `@earendil-works` packages still move together. No production code change was needed: since 1.6.1, `after_provider_response` also fires for HTTP error responses on OpenAI, Azure OpenAI, Anthropic and Google models, so their observed `429`/`5xx` status and `Retry-After` headers now reach the fallback rules the extension already applies, and the other 1.6.0 to 1.10.0 breaking changes touch APIs this extension does not use. The smoke verification report is re-recorded against the 1.10.0 host, `docs/pi-sdk-compatibility.md` records the wave, and the README names the verified version. Public peer dependency ranges are unchanged.
