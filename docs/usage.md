@@ -18,7 +18,7 @@ Commands:
 /model-fallback:reset
 ```
 
-Rule order is first-match: the first rule whose provider/model and status match wins. Place specific `matchModels` rules before broad `matchProviders` rules when the model-specific fallback should take priority. `model_fallback_config validate`, `save`, `read`, and `status` expose warning-only details for completely shadowed later rules or model entries, and `/model-fallback:status` includes a concise current-config warning summary; these warnings do not make the config invalid.
+Rule order is first-match: the first rule whose provider/model and status match wins. Place specific `matchModels` rules before broad `matchProviders` rules when the model-specific fallback should take priority. `model_fallback_config validate`, `save`, `read`, and `status` expose warning-only details for completely shadowed later rules or model entries and for a `recoveryProbeMs` that is not below `transientCooldownMs` (the recovery probe could then never fire before the transient entry expires), and `/model-fallback:status` includes a concise current-config warning summary; these warnings do not make the config invalid.
 
 Rules can also match on failure reasons with `reasons`, for example `"reasons": ["context_length_exceeded"]` on a `400` rule so only context-overflow failures switch models while other `400`s stay errors. Reasons are parsed from quoted provider error codes (for example `"provider_error_code":"context_length_exceeded"`) or prose such as `exceeds this model's context length`. A rule never falls back to the failing model itself.
 
@@ -30,7 +30,7 @@ Cooldown defaults when a rule omits `cooldownMs`:
 
 A transient cooldown heals itself. Once a transient entry is older than `recoveryProbeMs` (5 minutes by default, shorter than the 10-minute transient cooldown so the retry happens before the entry expires), the next session retries the source model instead of preselecting the fallback, and a successful turn clears the entry; an interrupted turn does not count, and a repeated failure persists a fresh one. Quota entries keep their full cooldown and are never retried early, and neither is a transient entry whose window came from an explicit rule `cooldownMs` or a `Retry-After`/`x-ratelimit-reset*` header. `/model-fallback:clear <provider/model>` drops a single entry without changing the active model, which is the escape hatch for entries written by earlier versions (they carry no transient flag and keep their original cooldown).
 
-`Retry-After` and `x-ratelimit-reset*` response headers override `cooldownMs`, `transientCooldownMs`, and those defaults.
+Usable `Retry-After` and `x-ratelimit-reset*` response headers override `cooldownMs`, `transientCooldownMs`, and those defaults. Elapsed resets and headers that would put the expiry outside the JavaScript date range are ignored.
 
 If `autoRetry` is disabled, the existing run is not automatically continued.
 

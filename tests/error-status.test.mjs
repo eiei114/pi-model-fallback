@@ -114,6 +114,13 @@ test("parseStatusFromErrorMessage synthesizes 502 for empty-provider responses",
   assert.equal(parseStatusFromErrorMessage("429 tokens remaining in context window"), undefined);
 });
 
+test("parseStatusFromErrorMessage keeps an observed HTTP failure for an empty response", () => {
+  const message = "Mistral response has no body";
+  assert.equal(parseStatusFromErrorMessage(message, 429), 429);
+  assert.equal(parseStatusFromErrorMessage(message), 502);
+  assert.equal(parseStatusFromErrorMessage(`503: ${message}`, 429), 503);
+});
+
 test("parseStatusFromErrorMessage synthesizes 502 for router-relayed stream death", () => {
   // CLIProxyAPI (openai-responses) reports the identical failure with the router's
   // wording. pi's own retry patterns cover "ended without" and "stream ended before
@@ -193,6 +200,29 @@ test("parseStatusFromErrorMessage recognizes idle timeout transport errors narro
   assert.equal(parseStatusFromErrorMessage("Request timed out. HTTP 429: rate limit"), 429);
 });
 
+test("parseStatusFromErrorMessage keeps an observed HTTP failure for a transport message", () => {
+  // The response hook can capture a real HTTP failure while the SDK relays
+  // transport wording (a retry wrapper, a reset after the headers arrived).
+  // Inferring 503 there replaced the known status and picked the wrong rule.
+  assert.equal(parseStatusFromErrorMessage("Request timed out.", 429), 429);
+  assert.equal(parseStatusFromErrorMessage("Error: Request timed out.", 429), 429);
+  assert.equal(parseStatusFromErrorMessage("connect ECONNRESET", 429), 429);
+  assert.equal(parseStatusFromErrorMessage("fetch failed", 429), 429);
+  assert.equal(parseStatusFromErrorMessage("Connection error.", 500), 500);
+  assert.equal(parseStatusFromErrorMessage("terminated", 429), 429);
+  // Without a recorded HTTP failure the transport branch still infers 503.
+  assert.equal(parseStatusFromErrorMessage("Request timed out."), 503);
+  assert.equal(parseStatusFromErrorMessage("connect ECONNRESET"), 503);
+  assert.equal(parseStatusFromErrorMessage("Request timed out.", undefined), 503);
+  // A status written explicitly in the message still wins.
+  assert.equal(parseStatusFromErrorMessage("Request timed out. HTTP 429: rate limit", 503), 429);
+  assert.equal(parseStatusFromErrorMessage("503: connect ECONNRESET", 429), 503);
+  // Cancellation-shaped messages stay outside transport inference.
+  assert.equal(parseStatusFromErrorMessage("Request was aborted", 429), undefined);
+  assert.equal(parseStatusFromErrorMessage("Operation aborted", 429), undefined);
+  assert.equal(parseStatusFromErrorMessage("process terminated by user", 429), undefined);
+});
+
 test("parseReasonFromErrorMessage extracts quoted provider error codes", () => {
   assert.equal(
     parseReasonFromErrorMessage(
@@ -201,6 +231,10 @@ test("parseReasonFromErrorMessage extracts quoted provider error codes", () => {
     "context_length_exceeded",
   );
   assert.equal(parseReasonFromErrorMessage('{"error":{"code":"insufficient_quota"}}'), "insufficient_quota");
+  assert.equal(
+    parseReasonFromErrorMessage('{"code":"429","provider_error_code":"context_length_exceeded"}'),
+    "context_length_exceeded",
+  );
 });
 
 test("parseReasonFromErrorMessage falls back to prose patterns", () => {
@@ -213,6 +247,19 @@ test("parseReasonFromErrorMessage falls back to prose patterns", () => {
 
 test("parseReasonFromErrorMessage ignores numeric status codes", () => {
   assert.equal(parseReasonFromErrorMessage('{"message":"Provider returned error","code":400}'), undefined);
+  // Quoted numbers are statuses too, not reasons a `reasons` rule could list.
+  assert.equal(parseReasonFromErrorMessage('{"code":"400"}'), undefined);
+  assert.equal(parseReasonFromErrorMessage('{"code":"429"}'), undefined);
+  assert.equal(parseReasonFromErrorMessage('{"code":"-400"}'), undefined);
+  assert.equal(parseReasonFromErrorMessage('{"provider_error_code":"429"}'), undefined);
+  // Digit-leading names that contain non-digits are real machine codes.
+  assert.equal(parseReasonFromErrorMessage('{"code":"2fa_required"}'), "2fa_required");
+  assert.equal(parseReasonFromErrorMessage('{"code":"500_error"}'), "500_error");
+  // A numeric status relayed beside a real code must not hide that code.
+  assert.equal(
+    parseReasonFromErrorMessage('{"code":"400","provider_error_code":"insufficient_quota"}'),
+    "insufficient_quota",
+  );
 });
 
 test("parseStatusFromErrorMessage extracts a bare leading status followed by provider prose", () => {

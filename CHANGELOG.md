@@ -1,10 +1,35 @@
 # Changelog
 
-## [0.6.3] - 2026-11-20
+## Unreleased
 
 ### Changed
 
 - Verify the Pi SDK development and test dependency wave at 1.5.2. The four exact pins, lockfile, compatibility notes, and actual-host smoke evidence now agree; public peer dependency ranges and extension behavior are unchanged.
+
+## [0.6.5] - 2026-12-08
+
+### Added
+
+- Warn when `recoveryProbeMs` is not below `transientCooldownMs` (comparing the effective values with their defaults): expired transient entries are pruned on read, so such a probe could never fire and the source model would only be retried once the entry aged out. The warning names both fields, appears in `model_fallback_config` `validate`/`save`/`read`/`status` and `/model-fallback:status`, and is skipped when `recoveryProbeMs` is `0` (probing disabled by choice). Warning-only: the config stays valid and saveable, matching the shadowed-rule policy.
+
+## [0.6.4] - 2026-12-07
+
+### Fixed
+
+- Ignore quoted numeric error codes such as `"code":"400"` when parsing fallback reasons, matching the documented rule that numeric codes are statuses, not reasons. A `reasons`-scoped rule can no longer be satisfied by a quoted number; digit-leading machine codes such as `2fa_required` still parse as reasons, and a real code relayed beside a numeric one is still used.
+
+## [0.6.3] - 2026-12-04
+
+### Changed
+
+- Refresh `README.md`: add the missing Trusted Publishing badge, add `Quick start`, `Package contents`, `Release` and `Security` sections, state the verified Pi 1.5.0 SDK wave alongside the unchanged Pi 1.1 peer floor, and link the Pi SDK compatibility record. No behaviour, dependency or release-workflow change.
+
+### Fixed
+
+- Preserve the observed HTTP failure status when model error text describes a transport failure such as `Request timed out.` or `ECONNRESET`, so a known `429` keeps its configured rule; without an observed failure the message still infers `503`.
+- Preserve the observed HTTP failure status for empty provider responses instead of replacing it with 502.
+- Ignore provider cooldown headers that cannot produce a valid expiry so fallback can use another header or the local cooldown.
+- Ignore elapsed rate-limit reset timestamps in epoch seconds or milliseconds so a later valid header or the local cooldown can take effect.
 
 ## [0.6.2] - 2026-11-13
 

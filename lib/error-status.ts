@@ -8,18 +8,24 @@ const REASON_TEXT_PATTERNS: Array<[RegExp, string]> = [
 export function parseReasonFromErrorMessage(message: string): string | undefined {
   // Quoted machine-readable codes relayed by routers, for example
   // "code":"context_length_exceeded" or "provider_error_code":"context_length_exceeded".
-  // Numeric "code":400 values are ignored; parseStatusFromErrorMessage handles the status.
-  const quoted = message.match(/"(?:[a-z0-9_]+_)?code"\s*:\s*"([a-z0-9_.:-]+)"/i);
-  if (quoted) return quoted[1];
+  // Numeric code values are ignored whether unquoted ("code":400) or quoted
+  // ("code":"400"); parseStatusFromErrorMessage handles the status. A code is
+  // numeric only when every character is a digit (optionally signed), so
+  // digit-leading names such as "2fa_required" remain real reasons. A message can
+  // relay both shapes at once ("code":"400","provider_error_code":"insufficient_quota"),
+  // so scan past numeric codes and return the first real one.
+  for (const quoted of message.matchAll(/"(?:[a-z0-9_]+_)?code"\s*:\s*"([a-z0-9_.:-]+)"/gi)) {
+    if (!/^[+-]?\d+$/.test(quoted[1])) return quoted[1];
+  }
   for (const [pattern, reason] of REASON_TEXT_PATTERNS) {
     if (pattern.test(message)) return reason;
   }
   return undefined;
 }
 
-// Failure modes where the transport reports HTTP success but the provider
-// yields nothing usable — no numeric status is present in any of them, so the
-// status parser must synthesize one for the fallback rules to fire:
+// Failure messages for responses that yield nothing usable. If neither the
+// message nor the response hook supplies a status, synthesize one so the
+// fallback rules can fire even after an HTTP success:
 // - "Provider returned an empty response" (OpenRouter stealth/pool models)
 // - "Stream ended without finish_reason" (chunk stream truncated mid-flight)
 // - "<provider> response has no body" (Anthropic/Mistral/generic, 200 empty body)
@@ -120,17 +126,21 @@ export function parseStatusFromErrorMessage(message: string, observedStatus?: nu
 
   for (const pattern of EMPTY_PROVIDER_RESPONSE_PATTERNS) {
     if (pattern.test(message)) {
-      // Synthesize 502 so status-based fallback rules fire instead of the
-      // agent silently retrying the same model. 502 is deliberately chosen
-      // over a novel code: it lands in the 5xx status lists users already
-      // configure and inherits the standard 10-minute cooldown.
-      return 502;
+      // Keep the HTTP failure captured by the response hook. Without one,
+      // use 502 so existing 5xx fallback rules can still fire.
+      return observedStatus ?? 502;
     }
   }
 
-  // Connection failures have no HTTP response; use the existing unavailable-service rules.
+  // Connection failures usually surface without an HTTP response, so fall back to
+  // the existing unavailable-service rules. The SDK can still describe a transport
+  // interruption after the provider actually answered, for example a retried
+  // "Request timed out." wrapper around a real 429; the failure captured by the
+  // response hook is authoritative there, exactly as in the branches above. An
+  // explicit status written in the message already won above, and cancellation
+  // wording never reaches this branch.
   if (/^\s*(?:error:\s*)?(?:connection error|request timed out|fetch failed|terminated)[.!]?\s*$/i.test(message) ||
       /^\s*(?:error:\s*)?request timed out\.\s+\S/i.test(message) ||
-      /\b(?:ECONNRESET|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|ETIMEDOUT)\b/.test(message)) return 503;
+      /\b(?:ECONNRESET|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|ETIMEDOUT)\b/.test(message)) return observedStatus ?? 503;
   return undefined;
 }

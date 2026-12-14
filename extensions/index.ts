@@ -5,12 +5,14 @@ import { getAgentDir, type ExtensionAPI, type ExtensionContext } from "@earendil
 import { getKeybindings } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
 import {
+  analyzeConfigWarnings,
   analyzeRuleWarnings,
   defaultConfig,
   findFallback,
   modelKey,
   modelRefKey,
   validateConfigShape,
+  type ConfigWarning,
   type ModelFallbackConfig,
   type ModelRef,
   type RuleWarning,
@@ -33,6 +35,8 @@ import { modelFallbackPaths, readConfig, writeConfig, type ModelFallbackPaths } 
 
 const PACKAGE_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const STATUS_KEY = "model-fallback";
+
+type Warning = RuleWarning | ConfigWarning;
 
 export default function modelFallback(pi: ExtensionAPI) {
   let paths: ModelFallbackPaths = modelFallbackPaths(getAgentDir());
@@ -194,14 +198,15 @@ export default function modelFallback(pi: ExtensionAPI) {
     if (visitedFallbackKeys.has(fallbackKey) || isCancelled()) return false;
 
     const now = new Date();
-    const until = new Date(now.getTime() + cooldownMsFor(match.rule.cooldownMs, status, headers, {
+    const nowMs = now.getTime();
+    const until = new Date(nowMs + cooldownMsFor(match.rule.cooldownMs, status, headers, {
       transient,
       transientCooldownMs: loaded.transientCooldownMs,
-    })).toISOString();
+    }, nowMs)).toISOString();
     // Only an auto-classified transient cooldown may be re-probed later. An
     // explicit rule cooldown or a server-supplied reset window states how long
     // the source must be avoided, so it is honored verbatim.
-    const probe = transient && match.rule.cooldownMs === undefined && cooldownMsFromHeaders(headers) === undefined;
+    const probe = transient && match.rule.cooldownMs === undefined && cooldownMsFromHeaders(headers, nowMs) === undefined;
 
     const prevOriginal = originalModelKey;
     const prevActive = activeFallbackKey;
@@ -341,7 +346,7 @@ export default function modelFallback(pi: ExtensionAPI) {
     handler: async (_args, ctx) => {
       const loaded = config ?? (await loadConfig(ctx)) ?? defaultConfig();
       const loadedState = state ?? (await loadState(ctx)) ?? { version: 1 as const, entries: [] };
-      ctx.ui.notify(formatStatus(loaded, loadedState, paths.config, paths.state, analyzeRuleWarnings(loaded), activeFallbackKey, originalModelKey, lastFallbackReason), "info");
+      ctx.ui.notify(formatStatus(loaded, loadedState, paths.config, paths.state, collectWarnings(loaded), activeFallbackKey, originalModelKey, lastFallbackReason), "info");
     },
   });
 
@@ -421,7 +426,7 @@ export default function modelFallback(pi: ExtensionAPI) {
       if (params.action === "read" || params.action === "status") {
         const current = await readConfig(paths.config);
         const currentState = await readState(paths.state);
-        const warnings = analyzeRuleWarnings(current);
+        const warnings = collectWarnings(current);
         const details = configToolDetails(paths.config, paths.state, currentState, warnings, activeFallbackKey, originalModelKey, lastFallbackReason);
         const text = params.action === "status"
           ? formatStatus(current, currentState, paths.config, paths.state, warnings, activeFallbackKey, originalModelKey, lastFallbackReason)
@@ -430,7 +435,7 @@ export default function modelFallback(pi: ExtensionAPI) {
       }
       if (!params.configJson) throw new Error("configJson is required for validate/save.");
       const nextConfig = validateConfigShape(JSON.parse(params.configJson));
-      const warnings = analyzeRuleWarnings(nextConfig);
+      const warnings = collectWarnings(nextConfig);
       validateRegisteredModels(ctx, nextConfig);
       if (params.action === "validate") return textResult(configResultText("Config is valid.", warnings), { config: nextConfig, ...warningDetails(warnings) });
       if (!ctx.hasUI) return textResult("Config not saved: confirmation UI is unavailable.", { configPath: paths.config, ...warningDetails(warnings) });
@@ -442,6 +447,10 @@ export default function modelFallback(pi: ExtensionAPI) {
       return textResult(configResultText("Config saved.", warnings), { configPath: paths.config, ...warningDetails(warnings) });
     },
   });
+}
+
+function collectWarnings(config: ModelFallbackConfig): Warning[] {
+  return [...analyzeRuleWarnings(config), ...analyzeConfigWarnings(config)];
 }
 
 function autoRetryEnabled(config: ModelFallbackConfig): boolean {
@@ -482,7 +491,7 @@ function formatStatus(
   state: FallbackState,
   configPath: string,
   statePath: string,
-  warnings: RuleWarning[],
+  warnings: Warning[],
   activeFallbackKey?: string,
   originalModelKey?: string,
   reason?: string,
@@ -502,7 +511,7 @@ function formatStatus(
   ].join("\n");
 }
 
-function summarizeConfig(config: ModelFallbackConfig, warnings: RuleWarning[]): string {
+function summarizeConfig(config: ModelFallbackConfig, warnings: Warning[]): string {
   return [
     `enabled: ${config.enabled}`,
     `autoRetry: ${autoRetryEnabled(config)}`,
@@ -515,7 +524,7 @@ function configToolDetails(
   configPath: string,
   statePath: string,
   state: FallbackState,
-  warnings: RuleWarning[],
+  warnings: Warning[],
   activeFallbackKey?: string,
   originalModelKey?: string,
   lastFallbackReason?: string,
@@ -531,7 +540,7 @@ function configToolDetails(
   };
 }
 
-function warningDetails(warnings: RuleWarning[]): Record<string, unknown> {
+function warningDetails(warnings: Warning[]): Record<string, unknown> {
   return {
     warningCount: warnings.length,
     warningSummary: warningSummary(warnings),
@@ -539,12 +548,12 @@ function warningDetails(warnings: RuleWarning[]): Record<string, unknown> {
   };
 }
 
-function configResultText(prefix: string, warnings: RuleWarning[]): string {
+function configResultText(prefix: string, warnings: Warning[]): string {
   if (warnings.length === 0) return prefix;
   return `${prefix} ${warningSummary(warnings)}`;
 }
 
-function warningSummary(warnings: RuleWarning[]): string {
+function warningSummary(warnings: Warning[]): string {
   if (warnings.length === 0) return "none";
   if (warnings.length === 1) return `1 warning: ${warnings[0].message}`;
   return `${warnings.length} warnings: ${warnings.map((warning) => warning.message).join("; ")}`;
