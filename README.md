@@ -27,7 +27,7 @@ When a failure matches, the extension also stores persistent fallback state so f
 
 ## Install
 
-Verified with Pi 1.5.0, the SDK wave this repository tests against; the package's `peerDependencies` still allow Pi 1.1 or later. [`docs/pi-sdk-compatibility.md`](docs/pi-sdk-compatibility.md) is the authoritative compatibility record.
+Verified with Pi 1.10.0, the SDK wave this repository tests against; the package's `peerDependencies` still allow Pi 1.1 or later. [`docs/pi-sdk-compatibility.md`](docs/pi-sdk-compatibility.md) is the authoritative compatibility record.
 
 Install from npm:
 

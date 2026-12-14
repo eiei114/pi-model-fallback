@@ -1,11 +1,11 @@
-# Pi SDK 1.5.0 compatibility
+# Pi SDK 1.10.0 compatibility
 
 This package is verified with the frozen development/test versions:
 
-- `@earendil-works/pi-agent-core`: `1.5.0`
-- `@earendil-works/pi-ai`: `1.5.0`
-- `@earendil-works/pi-coding-agent`: `1.5.0`
-- `@earendil-works/pi-tui`: `1.5.0`
+- `@earendil-works/pi-agent-core`: `1.10.0`
+- `@earendil-works/pi-ai`: `1.10.0`
+- `@earendil-works/pi-coding-agent`: `1.10.0`
+- `@earendil-works/pi-tui`: `1.10.0`
 
 These exact versions are dev/test pins. Public peer dependency ranges are
 unchanged; the package continues to require Pi 1.1 or later.
@@ -13,10 +13,10 @@ unchanged; the package continues to require Pi 1.1 or later.
 The 1.2.0 notes in the upstream
 [Pi SDK compatibility notes](https://github.com/eiei114/pi-extension-template/blob/main/docs/pi-sdk-compatibility.md)
 record the `before_agent_start` message-type union and startup busy-state
-changes. Moving the pins from 1.2.0 through 1.4.0 required no production API
-migration: the extension still uses `getKeybindings()` matching and the
-`onTerminalInput` observer alongside `getAgentDir()` and `registerTool()`, all
-of which are unchanged through 1.5.0.
+changes. This extension uses `getKeybindings()` matching and the
+`onTerminalInput` observer alongside `getAgentDir()` and `registerTool()`;
+the 1.10.0 typecheck and actual-host smoke below exercise this package's use of
+those APIs without requiring a production API migration.
 
 The four Pi packages must be bumped together. `app.interrupt` and the other app
 keybinding ids reach `Keybindings` through a `declare module` augmentation that
@@ -47,6 +47,36 @@ failing typecheck with `not assignable to parameter of type 'keyof Keybindings'`
   from `@earendil-works/pi-coding-agent` can resolve an extension-local copy
   that cannot see Pi's keybindings. This extension renders no key hints, so
   there is nothing to migrate.
+
+## 1.6.0 through 1.10.0 changes that touch this extension
+
+- **`after_provider_response` now fires for HTTP error responses.** Since 1.6.1
+  the hook also fires for 4xx/5xx responses and for each retried attempt on
+  OpenAI, Azure OpenAI, Anthropic and Google models, as it already did for
+  OpenAI Codex, Mistral, Radius and Amazon Bedrock. The extension already reads
+  `event.status` and `event.headers` there and resets the observation in
+  `before_provider_request`, so a `429` or `Retry-After` from those providers
+  now reaches the fallback rule and the cooldown header parsing as observed
+  values instead of being inferred from the error text. No code change was
+  needed.
+- **The other breaking changes do not apply.** The readonly `render()` result
+  (1.6.0), the per-notice settings that replaced `showCacheMissNotices`
+  (1.6.1), the removed install telemetry (1.7.0), `getShellConfig()`'s
+  `commandTransport: "env"`, the `SessionManager.open()` session directory and
+  the OpenRouter image API rename (1.8.0), and codemode's `reachesTools`
+  (1.10.0) touch APIs this extension does not use. It renders no components,
+  spawns no shell, opens no sessions and registers no tools late.
+
+## 1.10.0 verification
+
+The four development/test pins move together from `1.5.0` to `1.10.0`; public
+peer dependency ranges remain unchanged. The committed smoke report records all
+five `extension_load`, `happy_path`, `error_path`, `reload_cleanup`, and
+`host_shell` cases against the actual locally pinned Pi CLI/RPC host and
+extension. The deterministic offline provider avoids paid inference; it does not
+mock the Pi host or extension lifecycle. The real-host tool-schema regression
+also runs against the pinned 1.10.0 SDK and still sees the pi-schema validation
+errors described above.
 
 ## Verifying a wave
 
