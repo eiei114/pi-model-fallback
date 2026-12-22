@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [0.6.7] - 2026-12-22
+
+### Changed
+
+- Dependabot: chore(deps-dev): bump the npm-dependencies group across 1 directory with 3 updates (#135).
+
 ## [0.6.6] - 2026-12-15
 
 ### Changed
