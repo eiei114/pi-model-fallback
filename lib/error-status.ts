@@ -59,11 +59,20 @@ export function parseStatusFromErrorMessage(message: string, observedStatus?: nu
   if (message.trimStart().startsWith("{")) {
     try {
       const payload: unknown = JSON.parse(message);
-      if (isRecord(payload) && payload.type === "error" && isRecord(payload.error)) {
-        switch (payload.error.type) {
-          case "overloaded_error": return 529;
-          case "rate_limit_error": return 429;
-          case "api_error": return 500;
+      if (isRecord(payload) && isRecord(payload.error)) {
+        // Anthropic wraps stream errors as {"type":"error","error":{...}}, but some
+        // OpenAI-compatible routers relay the inner object alone inside an HTTP 200
+        // SSE stream. Sub2API (before upstream PR #9758) emits
+        // {"error":{"code":"gateway_concurrency_limit","type":"rate_limit_error",...}}
+        // that way, so no response hook ever observes a 429 and the fallback cannot
+        // fire. The inner error.type still names the same error class, so map it
+        // with or without the envelope; a non-error top-level type stays unmatched.
+        if (payload.type === "error" || payload.type === undefined) {
+          switch (payload.error.type) {
+            case "overloaded_error": return 529;
+            case "rate_limit_error": return 429;
+            case "api_error": return 500;
+          }
         }
       }
     } catch {
