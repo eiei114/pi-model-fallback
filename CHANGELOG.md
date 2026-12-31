@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- Move the Pi SDK development and test pins from 1.10.0 to 1.11.0 (#136). The four `@earendil-works` packages still move together, no production code change was needed, and the smoke verification report is re-recorded against the 1.11.0 host. Public peer dependency ranges are unchanged.
+
 ## [0.6.7] - 2026-12-22
 
 ### Changed

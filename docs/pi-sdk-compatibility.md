@@ -1,11 +1,11 @@
-# Pi SDK 1.10.0 compatibility
+# Pi SDK 1.11.0 compatibility
 
 This package is verified with the frozen development/test versions:
 
-- `@earendil-works/pi-agent-core`: `1.10.0`
-- `@earendil-works/pi-ai`: `1.10.0`
-- `@earendil-works/pi-coding-agent`: `1.10.0`
-- `@earendil-works/pi-tui`: `1.10.0`
+- `@earendil-works/pi-agent-core`: `1.11.0`
+- `@earendil-works/pi-ai`: `1.11.0`
+- `@earendil-works/pi-coding-agent`: `1.11.0`
+- `@earendil-works/pi-tui`: `1.11.0`
 
 These exact versions are dev/test pins. Public peer dependency ranges are
 unchanged; the package continues to require Pi 1.1 or later.
@@ -15,7 +15,7 @@ The 1.2.0 notes in the upstream
 record the `before_agent_start` message-type union and startup busy-state
 changes. This extension uses `getKeybindings()` matching and the
 `onTerminalInput` observer alongside `getAgentDir()` and `registerTool()`;
-the 1.10.0 typecheck and actual-host smoke below exercise this package's use of
+the 1.11.0 typecheck and actual-host smoke below exercise this package's use of
 those APIs without requiring a production API migration.
 
 The four Pi packages must be bumped together. `app.interrupt` and the other app
@@ -67,15 +67,23 @@ failing typecheck with `not assignable to parameter of type 'keyof Keybindings'`
   (1.10.0) touch APIs this extension does not use. It renders no components,
   spawns no shell, opens no sessions and registers no tools late.
 
-## 1.10.0 verification
+## 1.11.0 changes that touch this extension
 
-The four development/test pins move together from `1.5.0` to `1.10.0`; public
+None. The 1.11.0 release adds decision and image models to `models.json`,
+`ModelRuntime.dispose()` and `ToolDefinition.directCallError()`, and changes
+file-path handling in the built-in file tools, the editor's `@` completion and
+Radius defaults. This extension uses none of those APIs, and the hooks, model
+registry calls and tool registration it does use needed no code change.
+
+## 1.11.0 verification
+
+The four development/test pins move together from `1.10.0` to `1.11.0`; public
 peer dependency ranges remain unchanged. The committed smoke report records all
 five `extension_load`, `happy_path`, `error_path`, `reload_cleanup`, and
 `host_shell` cases against the actual locally pinned Pi CLI/RPC host and
 extension. The deterministic offline provider avoids paid inference; it does not
 mock the Pi host or extension lifecycle. The real-host tool-schema regression
-also runs against the pinned 1.10.0 SDK and still sees the pi-schema validation
+also runs against the pinned 1.11.0 SDK and still sees the pi-schema validation
 errors described above.
 
 ## Verifying a wave
