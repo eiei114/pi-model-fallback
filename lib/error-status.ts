@@ -55,16 +55,28 @@ const SUBSCRIPTION_QUOTA_PATTERNS: RegExp[] = [
   /\byou(?:'ve| have) (?:hit|reached) your chatgpt (?:workspace'?s )?usage limit\b/i,
 ];
 
+// Anthropic error classes that identify a status without an explicit number.
+function statusFromAnthropicErrorType(type: unknown): number | undefined {
+  switch (type) {
+    case "overloaded_error": return 529;
+    case "rate_limit_error": return 429;
+    case "api_error": return 500;
+    default: return undefined;
+  }
+}
+
 export function parseStatusFromErrorMessage(message: string, observedStatus?: number): number | undefined {
+  let envelopelessStatus: number | undefined;
   if (message.trimStart().startsWith("{")) {
     try {
       const payload: unknown = JSON.parse(message);
-      if (isRecord(payload) && payload.type === "error" && isRecord(payload.error)) {
-        switch (payload.error.type) {
-          case "overloaded_error": return 529;
-          case "rate_limit_error": return 429;
-          case "api_error": return 500;
-        }
+      if (isRecord(payload) && isRecord(payload.error)) {
+        const mapped = statusFromAnthropicErrorType(payload.error.type);
+        if (payload.type === "error" && mapped !== undefined) return mapped;
+        // Some gateways relay the inner error object without the Anthropic
+        // {"type":"error"} envelope; that weaker signal is only used at the end.
+        // Any other top-level type stays unmatched.
+        if (payload.type === undefined) envelopelessStatus = mapped;
       }
     } catch {
       // Non-JSON error text still uses the status patterns below.
@@ -142,5 +154,12 @@ export function parseStatusFromErrorMessage(message: string, observedStatus?: nu
   if (/^\s*(?:error:\s*)?(?:connection error|request timed out|fetch failed|terminated)[.!]?\s*$/i.test(message) ||
       /^\s*(?:error:\s*)?request timed out\.\s+\S/i.test(message) ||
       /\b(?:ECONNRESET|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|ETIMEDOUT)\b/.test(message)) return observedStatus ?? 503;
+
+  // An error class relayed without the envelope, for example Sub2API's
+  // {"error":{"code":"gateway_concurrency_limit","type":"rate_limit_error",...}}
+  // inside an HTTP 200 SSE stream, where no response hook observes a failure.
+  // Checked last so every more specific signal above wins, and an observed HTTP
+  // failure is kept: a generic "api_error" must not turn a real 401 into a 500.
+  if (envelopelessStatus !== undefined) return observedStatus ?? envelopelessStatus;
   return undefined;
 }

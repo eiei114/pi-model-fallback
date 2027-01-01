@@ -179,6 +179,33 @@ test("parseStatusFromErrorMessage recognizes Anthropic streaming errors", () => 
   assert.equal(parseStatusFromErrorMessage('{"type":"error","error":'), undefined);
 });
 
+test("parseStatusFromErrorMessage maps Anthropic error classes relayed without the envelope", () => {
+  // Sub2API before upstream PR #9758 streams the inner error object alone inside an
+  // HTTP 200 SSE response, so no response hook observes a 429; the fallback must
+  // still fire. (Observed on a self-hosted gateway, 2026-12-28.)
+  assert.equal(parseStatusFromErrorMessage('{"error":{"code":"gateway_concurrency_limit","message":"Concurrency limit exceeded for user, please retry later","type":"rate_limit_error"}}'), 429);
+  assert.equal(parseStatusFromErrorMessage('{"error":{"type":"overloaded_error","message":"Overloaded"}}'), 529);
+  assert.equal(parseStatusFromErrorMessage('{"error":{"type":"api_error","message":"Internal error"}}'), 500);
+  // A different top-level type still suppresses the mapping, and unrelated
+  // OpenAI error classes stay unmatched so the text patterns below keep their turn.
+  assert.equal(parseStatusFromErrorMessage('{"type":"message","error":{"type":"rate_limit_error"}}'), undefined);
+  assert.equal(parseStatusFromErrorMessage('{"error":{"type":"invalid_request_error","code":"context_length_exceeded"}}'), undefined);
+  assert.equal(parseStatusFromErrorMessage('{"error":"overloaded_error"}'), undefined);
+});
+
+test("parseStatusFromErrorMessage prefers stronger signals over an envelopeless error class", () => {
+  // An explicit status in the message wins over the generic class.
+  assert.equal(parseStatusFromErrorMessage('{"error":{"type":"api_error","message":"upstream returned status 429"}}'), 429);
+  // An observed HTTP failure is kept, so an auth failure does not become a 500.
+  assert.equal(parseStatusFromErrorMessage('{"error":{"type":"api_error","message":"bad key"}}', 401), 401);
+  // The subscription-quota, empty-response and transport branches keep their status.
+  assert.equal(parseStatusFromErrorMessage('{"error":{"type":"api_error","message":"You have hit your ChatGPT usage limit (plus plan)."}}'), 429);
+  assert.equal(parseStatusFromErrorMessage('{"error":{"type":"api_error","message":"upstream stream closed before a terminal event"}}'), 502);
+  assert.equal(parseStatusFromErrorMessage('{"error":{"type":"api_error","message":"connect ECONNREFUSED"}}'), 503);
+  // The full Anthropic envelope still maps directly.
+  assert.equal(parseStatusFromErrorMessage('{"type":"error","error":{"type":"api_error","message":"upstream returned status 429"}}'), 500);
+});
+
 test("parseStatusFromErrorMessage recognizes transport failures but not cancellation", () => {
   for (const message of ["Connection error.", "Request timed out.", "fetch failed", "connect ECONNRESET", "connect ECONNREFUSED", "lookup ENOTFOUND", "lookup EAI_AGAIN", "connect ETIMEDOUT"]) {
     assert.equal(parseStatusFromErrorMessage(message), 503, message);
