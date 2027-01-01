@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [0.6.8] - 2027-01-01
+
+### Fixed
+
+- Recognize Anthropic error classes (`rate_limit_error`, `overloaded_error`, `api_error`) relayed without the top-level `"type":"error"` envelope, for example by Sub2API inside an HTTP 200 stream, so fallback rules can fire (#137, thanks @EricPrometheus). Explicit statuses in the message and observed HTTP failures still take precedence.
+
 ### Changed
 
 - Move the Pi SDK development and test pins from 1.10.0 to 1.11.0 (#136). The four `@earendil-works` packages still move together, no production code change was needed, and the smoke verification report is re-recorded against the 1.11.0 host. Public peer dependency ranges are unchanged.
